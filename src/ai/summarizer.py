@@ -381,6 +381,8 @@ class DailySummarizer:
             source_parts.append(labels["published_at"].format(dt=item.published_at))
         source_line = " \u00b7 ".join(source_parts)  # ·
 
+        # Keep publisher continuations in the same paragraph as the source type.
+        source_line = re.sub(r"[\r\n]+", " ", source_line)
         discussion_url = meta.get("discussion_url")
         if discussion_url:
             safe_discussion_url = _safe_url(discussion_url)

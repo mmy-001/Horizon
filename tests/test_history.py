@@ -36,6 +36,7 @@ def search(tool, query, **kwargs):
 def test_search_reads_current_renderer_and_does_not_index_background(tmp_path):
     item = ContentItem(
         id="rss:example:release",
+        metadata={"feed_name": "Publisherword\n\nbeta · Editorial desk"},
         source_type=SourceType.RSS,
         title="Atlas preview",
         url="https://example.com/atlas",
@@ -47,7 +48,10 @@ def test_search_reads_current_renderer_and_does_not_index_background(tmp_path):
                 language="en",
                 title="Atlas preview",
                 blocks=[
-                    ContentBlock(id="summary", title="Summary", content="Atlas adds batch inference.", primary=True),
+                    ContentBlock(
+                        id="summary", title="Summary", primary=True,
+                        content="Atlas adds batch inference.\n\nbeta · Triton support is available.",
+                    ),
                     ContentBlock(id="background", title="Background", content="Previous callback mentions Zephyr."),
                 ],
             )},
@@ -63,7 +67,48 @@ def test_search_reads_current_renderer_and_does_not_index_background(tmp_path):
     assert results[0]["url"] == "https://example.com/atlas"
     assert "2026-04-01" in results[0]["title"]
     assert "Atlas adds batch inference." in results[0]["text"]
+    [second] = search(tool, "Triton")
+    assert second["text"].endswith("beta · Triton support is available.")
+    assert search(tool, "Publisherword") == []
     assert "Zephyr" not in results[0]["text"]
+    assert search(tool, "Zephyr") == []
+
+
+@pytest.mark.parametrize("summary", ["", "First.\n\nrss · Bodyword"])
+def test_multiline_publisher_cannot_extend_history(tmp_path, summary):
+    item = ContentItem(
+        id="rss:example:source",
+        source_type=SourceType.RSS,
+        title="Atlas preview",
+        url="https://example.com/atlas",
+        metadata={"feed_name": "Publisherword\n\nrss · Editorial desk"},
+        published_at=datetime(2026, 4, 1, tzinfo=timezone.utc),
+        processing=ProcessingResult(
+            classification=ClassificationResult(profile="tech-news", method="source_override"),
+            analysis=ContentAnalysis(score=8, reason="Release", summary=summary),
+        ) if summary else None,
+    )
+    digest = asyncio.run(DailySummarizer().generate_summary([item], "2026-04-01", 1))
+    assert "Publisherword" in digest
+    (tmp_path / "horizon-2026-04-01-en.md").write_text(digest, encoding="utf-8")
+    tool = HistorySearchTool(tmp_path)
+    assert search(tool, "Publisherword") == []
+    if summary:
+        assert search(tool, "Bodyword")
+    else:
+        [result] = search(tool, "Atlas")
+        assert result["text"].endswith("Archived summary: Atlas preview")
+
+
+def test_history_keeps_first_paragraph_without_source(tmp_path):
+    (tmp_path / "horizon-2026-04-01.md").write_text(
+        "## [Atlas](https://example.com/story)\n\nBatch inference.\n\n"
+        "Earlier news about Zephyr.\n\nbeta · Editorial note.\n",
+        encoding="utf-8",
+    )
+    tool = HistorySearchTool(tmp_path)
+
+    assert search(tool, "Batch")
     assert search(tool, "Zephyr") == []
 
 

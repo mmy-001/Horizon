@@ -15,6 +15,7 @@ from urllib.parse import urldefrag
 
 from ..ai.localization import LABELS
 from ..common.links import encode_digest_url
+from ..models import SourceType
 from .deduplication import deduplication_url_key
 
 logger = logging.getLogger(__name__)
@@ -29,6 +30,7 @@ _TAG_LABELS = "|".join(re.escape(labels["tags"]) for labels in LABELS.values())
 _TAGS = re.compile(rf"^\*\*(?:{_TAG_LABELS})\*\*[:：]\s*(.*)$", re.MULTILINE)
 # A source name can include a Markdown-escaped underscore, e.g. google\_news.
 _SOURCE_LINE = re.compile(r"^(?:[a-z]|\\?_)+ · ")
+_SOURCE_TYPES = frozenset(source.value for source in SourceType)
 
 # Search-only normalization. NFKC would also conflate technical terms like X² and X2.
 _FULLWIDTH_ASCII = {code: code - 0xFEE0 for code in range(0xFF01, 0xFF5F)}
@@ -92,6 +94,26 @@ class HistoryEntry:
     terms: Counter[str]
 
 
+def _main_summary(body: str) -> str:
+    """Read the primary block above the source line in a rendered digest."""
+    paragraphs = re.split(r"\n\s*\n", body)
+    if paragraphs[0].startswith(("#", "<", "*")):
+        return ""
+
+    # Older digests without a source marker only guarantee one paragraph.
+    end = 1
+    for index, paragraph in enumerate(paragraphs):
+        if paragraph.startswith(("#", "<", "*")):
+            break
+        # Only a renderer source type can extend the summary. A paragraph of
+        # prose or a multiline publisher name can also contain "beta · ".
+        if _SOURCE_LINE.match(paragraph):
+            name = paragraph.partition(" · ")[0].replace(r"\_", "_")
+            if index == 0 or name in _SOURCE_TYPES:
+                end = index
+    return "\n\n".join(paragraphs[:end])
+
+
 def _read_entries(directory: Path) -> list[HistoryEntry]:
     entries = []
     for path in sorted(directory.glob("horizon-*.md")):
@@ -112,11 +134,7 @@ def _read_entries(directory: Path) -> list[HistoryEntry]:
         for index, heading in enumerate(headings):
             end = headings[index + 1].start() if index + 1 < len(headings) else len(markdown)
             body = markdown[heading.end():end].split("\n---", 1)[0].strip()
-            summary = re.split(r"\n\s*\n", body, maxsplit=1)[0]
-            # Only the leading main summary is evidence. Exclude background,
-            # previous history callbacks, comments, and reference lists.
-            if summary.startswith(("#", "<", "*")) or _SOURCE_LINE.match(summary):
-                summary = ""
+            summary = _main_summary(body)
             title, url = _plain_text(heading[1]), html.unescape(heading[2])
             summary = _plain_text(summary)
             tags = " ".join(_TAGS.findall(body))
