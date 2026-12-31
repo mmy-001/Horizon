@@ -291,6 +291,23 @@ def test_treats_tracking_and_slash_variants_as_the_same_story(tmp_path):
     assert "https://example.com:bad/atlas" not in {entry["url"] for entry in malformed}
 
 
+@pytest.mark.parametrize("host", ["telegram.me", "telegram.dog", "t.me"])
+def test_telegram_channel_case_does_not_consume_history_slots(tmp_path, host):
+    first = f"https://{host}/Channel/41"
+    second = f"https://{host}/channel/42"
+    article = "https://example.com/Channel/41"
+    urls = [first, first.lower(), second, article]
+    (tmp_path / "horizon-2026-04-01.md").write_text(
+        "".join(story("Atlas", "News", url) for url in urls), encoding="utf-8"
+    )
+    tool = HistorySearchTool(tmp_path)
+
+    assert [hit["url"] for hit in search(tool, "Atlas")] == [first, second, article]
+    excluded = search(tool, "Atlas", exclude_url=f"https://{host}/CHANNEL/41")
+    assert [hit["url"] for hit in excluded] == [second, article]
+    assert search(tool, "Atlas", exclude_url=article.lower())[-1]["url"] == article
+
+
 def test_history_excludes_an_arxiv_paper_linked_in_another_format(tmp_path):
     (tmp_path / "horizon-2026-04-01.md").write_text(
         story("Atlas paper", "Atlas results.", "https://arxiv.org/pdf/2409.06203.pdf"),

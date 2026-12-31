@@ -214,6 +214,21 @@ def test_canonical_link_uses_hosts_instead_of_telegram_text():
     assert item.metadata["external_url"] == "https://example.org/t.me-analysis"
 
 
+def test_rss_link_to_the_same_post_ignores_channel_case() -> None:
+    post, = _fetch(lambda _: httpx.Response(200, text=_CHANNEL_HTML), "Channel").items
+    link = ContentItem(
+        id="rss:daily:1",
+        source_type=SourceType.RSS,
+        title="Shared post",
+        url="https://telegram.me/channel/1",
+        published_at=post.published_at,
+    )
+
+    merged, = merge_cross_source_duplicates([post, link])
+    assert str(merged.url) == merged.metadata["msg_url"] == "https://telegram.me/Channel/1"
+    assert merged.metadata["merged_sources"] == ["telegram", "rss"]
+
+
 def test_shared_footer_keeps_both_posts_and_the_rss_article_separate() -> None:
     html = "".join(
         f"""

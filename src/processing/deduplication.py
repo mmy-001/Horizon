@@ -18,6 +18,8 @@ _ARXIV_PDF = re.compile(
     r"/pdf/((?:[0-9]{4}\.[0-9]{4,5}|[a-z][a-z-]*/[0-9]{7})(?:v[1-9][0-9]*)?)(?:\.pdf)?"
 )
 
+_TELEGRAM_POST = re.compile(r"/[A-Za-z0-9_]+/[0-9]+")
+
 _TRACKING_QUERY_PARAMETERS = {
     "_ga",
     "dclid",
@@ -47,6 +49,9 @@ def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str
     if host == "arxiv.org" and port is None and (pdf := _ARXIV_PDF.fullmatch(path)):
         # Preserve explicit versions: an unversioned link follows the latest revision.
         path = f"/abs/{pdf[1]}"
+    elif host in {"telegram.me", "telegram.dog", "t.me"} and port is None and _TELEGRAM_POST.fullmatch(path):
+        # Telegram usernames are case-insensitive. Preserve the original link for display.
+        path = path.lower()
 
     query_parts = []
     for part in parsed.query.split("&") if parsed.query else []:

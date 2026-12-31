@@ -601,7 +601,7 @@ Horizon requests Reddit listings without signing in. Reddit may redirect visitor
 
 Telegram scraping uses the public web preview at `https://t.me/s/<channel>`, so no API key is required. Only public channels are supported.
 
-Horizon links to each Telegram post and stores the first valid external link in `metadata.external_url` if present. Posts sharing a footer link stay separate. An RSS entry pointing to the same external article also remains separate during URL deduplication.
+Horizon links to each Telegram post and stores the first valid external link in `metadata.external_url` if present. When comparing post links on the same Telegram host, Horizon ignores channel name capitalization and keeps the original link for display. Posts sharing a footer link stay separate. An RSS entry pointing to the same external article also remains separate during URL deduplication.
 
 If Telegram returns a landing page, as it does for public groups, Horizon reports a fetch failure for that username. A channel preview with no recent posts still counts as a successful empty result.
 
